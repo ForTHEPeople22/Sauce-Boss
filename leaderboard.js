@@ -16,7 +16,7 @@ var DEFAULTS={
   ],
   entries:[]
 };
-var NAME_KEY='sauceboss-lbname';
+var NAME_KEY='sauceboss-lbname',TOKEN_KEY='sauceboss-lbtoken',SKIP_KEY='sauceboss-lbskip';
 var cfg=DEFAULTS,ready=null;
 
 function load(){
@@ -30,12 +30,46 @@ function load(){
 
 function online(){return !!(cfg.backend&&cfg.backend.url);}
 
-function cleanName(s){
-  s=String(s||'').replace(/[\u0000-\u001F\u007F<>]/g,'').replace(/\s+/g,' ').trim();
-  return s.slice(0,cfg.nameMaxLength);
+function store(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
+function read(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
+function getName(){return read(NAME_KEY);}
+function loggedIn(){return !!(read(NAME_KEY)&&read(TOKEN_KEY));}
+function logout(){store(NAME_KEY,null);store(TOKEN_KEY,null);}
+function skipped(){return read(SKIP_KEY)==='1';}
+function setSkipped(v){store(SKIP_KEY,v?'1':null);}
+
+/* POST JSON as text/plain so the browser skips the CORS preflight that Apps Script can't answer */
+function call(body){
+  return fetch(cfg.backend.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
+    .then(function(r){
+      return r.text().then(function(t){
+        try{return JSON.parse(t);}catch(e){return {ok:false,reason:'bad-reply'};}
+      });
+    });
 }
-function getName(){try{return localStorage.getItem(NAME_KEY)||'';}catch(e){return '';}}
-function setName(n){try{localStorage.setItem(NAME_KEY,cleanName(n));}catch(e){}}
+var NET_FAIL={ok:false,reason:'Could not reach the server. Check the Web app URL and that access is set to Anyone.'};
+var BAD_REPLY='The server sent an unexpected reply. In Apps Script, redeploy: Deploy > Manage deployments > Edit > New version.';
+function explain(j){
+  if(!j)return NET_FAIL.reason;
+  if(j.reason==='bad-reply'||j.reason==='bad request')return BAD_REPLY;
+  return j.reason||'Something went wrong.';
+}
+
+/* action: 'register' or 'login'. Resolves {ok:true,name} or {ok:false,reason}. */
+function auth(action,name,password){
+  return load().then(function(){
+    if(!online())return {ok:false,reason:'Online leaderboard is not set up yet.'};
+    name=String(name||'').replace(/\s+/g,' ').trim();
+    if(!name)return {ok:false,reason:'Enter a username.'};
+    if(!password)return {ok:false,reason:'Enter a password.'};
+    return call({action:action==='register'?'register':'login',name:name,password:password})
+      .then(function(j){
+        if(j&&j.ok&&j.token){store(NAME_KEY,j.name);store(TOKEN_KEY,j.token);setSkipped(false);return {ok:true,name:j.name};}
+        return {ok:false,reason:explain(j)};
+      })
+      .catch(function(){return NET_FAIL;});
+  });
+}
 
 function boardById(id){
   for(var i=0;i<cfg.boards.length;i++)if(cfg.boards[i].id===id)return cfg.boards[i];
@@ -61,26 +95,24 @@ function fetchBoard(id){
   });
 }
 
-/* run = {mode,score,dips,cash,level}. Resolves {ok:true} or {ok:false,reason}. */
-function submit(name,run){
+/* run = {mode,score,dips,cash,level}. Needs a signed-in account.
+   Resolves {ok:true} or {ok:false,reason,needLogin?}. */
+function submit(run){
   return load().then(function(){
-    name=cleanName(name);
-    if(!name)return {ok:false,reason:'Enter a name first.'};
     if(!online())return {ok:false,reason:'Online leaderboard is not set up yet.'};
-    setName(name);
-    var row={
-      name:name,
+    if(!loggedIn())return {ok:false,reason:'Sign in to post your score.',needLogin:true};
+    return call({
+      action:'submit',name:getName(),token:read(TOKEN_KEY),
       mode:run.mode==='infinite'?'infinite':'normal',
       score:Math.max(0,Math.floor(run.score||0)),
       dips:Math.max(0,Math.floor(run.dips||0)),
       cash:Math.max(0,Math.floor(run.cash||0)),
       level:Math.max(1,Math.floor(run.level||1))
-    };
-    /* text/plain keeps this a "simple" request, so the browser skips the CORS preflight that Apps Script can't answer */
-    return fetch(cfg.backend.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(row)})
-      .then(function(r){return r.json();})
-      .then(function(j){return j&&j.ok?{ok:true}:{ok:false,reason:'Could not post score ('+((j&&j.reason)||'error')+').'};})
-      .catch(function(){return {ok:false,reason:'No connection. Try again later.'};});
+    }).then(function(j){
+      if(j&&j.ok)return {ok:true};
+      if(j&&j.reason==='auth'){logout();return {ok:false,reason:'Please sign in again.',needLogin:true};}
+      return {ok:false,reason:'Could not post score: '+explain(j)};
+    }).catch(function(){return NET_FAIL;});
   });
 }
 
@@ -103,6 +135,7 @@ function render(container,result,boardId){
 }
 
 window.SauceLB={load:load,isOnline:online,fetchBoard:fetchBoard,submit:submit,render:render,
-  getName:getName,setName:setName,cleanName:cleanName,boards:function(){return cfg.boards;}};
+  auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,skipped:skipped,setSkipped:setSkipped,
+  boards:function(){return cfg.boards;}};
 load();
 })();
