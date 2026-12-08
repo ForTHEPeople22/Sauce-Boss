@@ -2,7 +2,7 @@
   "_readme": "Leaderboard config + fallback data for Sauce Boss. Paste your Google Apps Script web app URL into backend.url (see LEADERBOARD_SETUP.md). 'entries' are only shown when the online board can't be reached.",
   "backend": {
     "type": "google-sheets",
-    "url": ""
+    "url": "https://script.google.com/macros/s/AKfycbxd0p4ZuEBMPt6gMWgb2fE_NTt3ROh_8H8roquszOTnGWA-niom1MmEn1FYqeO6M0LW/exec"
   },
   "limit": 20,
   "nameMaxLength": 12,
