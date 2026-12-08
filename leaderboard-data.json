@@ -1,0 +1,73 @@
+{
+  "_readme": "Leaderboard config + fallback data for Sauce Boss. Paste your Google Apps Script web app URL into backend.url (see LEADERBOARD_SETUP.md). 'entries' are only shown when the online board can't be reached.",
+  "backend": {
+    "type": "google-sheets",
+    "url": ""
+  },
+  "limit": 20,
+  "nameMaxLength": 12,
+  "boards": [
+    {
+      "id": "normal",
+      "label": "Normal",
+      "mode": "normal",
+      "sortBy": "score",
+      "unit": "pts"
+    },
+    {
+      "id": "infinite",
+      "label": "Infinite",
+      "mode": "infinite",
+      "sortBy": "score",
+      "unit": "pts"
+    },
+    {
+      "id": "dips",
+      "label": "Dips",
+      "mode": null,
+      "sortBy": "dips",
+      "unit": "dips"
+    },
+    {
+      "id": "cash",
+      "label": "Money",
+      "mode": null,
+      "sortBy": "cash",
+      "unit": "$"
+    }
+  ],
+  "entries": [
+    {
+      "name": "SauceBoss",
+      "mode": "normal",
+      "score": 1200,
+      "dips": 30,
+      "cash": 900,
+      "level": 5
+    },
+    {
+      "name": "TenderTom",
+      "mode": "normal",
+      "score": 800,
+      "dips": 22,
+      "cash": 620,
+      "level": 4
+    },
+    {
+      "name": "DipQueen",
+      "mode": "infinite",
+      "score": 1500,
+      "dips": 41,
+      "cash": 1300,
+      "level": 8
+    },
+    {
+      "name": "Ranchy",
+      "mode": "infinite",
+      "score": 600,
+      "dips": 15,
+      "cash": 350,
+      "level": 3
+    }
+  ]
+}
