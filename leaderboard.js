@@ -39,7 +39,7 @@ function load(){
     .catch(function(e){cfg=DEFAULTS;cfgErr='CFG-101';report('CFG-101',String(e&&e.message||e));})
     .then(function(){
       if(online())fetchAll().then(settle);else settle(); /* start loading every tab right away */
-      setTimeout(function(){flush();},2500); /* send any score that could not be posted last time */
+      setTimeout(function(){flush();flushMoney();},2500); /* send anything that could not be sent last time */
     });
   return ready;
 }
@@ -226,7 +226,49 @@ function flush(){
   }
   return next().catch(function(){flushing=false;});
 }
-window.addEventListener('online',function(){flush();});
+window.addEventListener('online',function(){flush();flushMoney();});
+
+/* ---- money ledger: every cash gain/spend is sent to the player's "Money" tab in the sheet ----
+   money(change, source, detail, balanceAfter) is called by the game. Entries are kept on the device and sent in
+   small batches (every 20s, after a game, and when the tab is hidden), so nothing is lost if the connection drops.
+   Only signed-in players are logged, because the sheet needs to know whose money it is. */
+var MKEY='sauceboss-lbmoney',moneySending=false,moneyTimer=null,sendingLen=0;
+function mRead(){try{return JSON.parse(read(MKEY)||'[]');}catch(e){return [];}}
+function mWrite(a){store(MKEY,a.length?JSON.stringify(a.slice(-200)):null);}
+function pushMoney(d,src,detail,bal,merge){
+  if(!loggedIn()||!isFinite(d)||!isFinite(bal))return;
+  var a=mRead(),now=Date.now(),last=a[a.length-1];
+  /* run earnings tick many times a second: fold them into one row per ~30 seconds */
+  var busy=moneySending&&a.length<=sendingLen; /* never change a row that is already on its way */
+  if(merge&&last&&!busy&&last.s===src&&last.x===detail&&last.m&&now-last.m<30000){last.d+=d;last.b=bal;}
+  else a.push({t:new Date(now).toISOString(),d:Math.round(d),b:Math.round(bal),s:String(src||'').slice(0,30),x:String(detail||'').slice(0,80),m:merge?now:0});
+  mWrite(a);
+  if(!moneyTimer)moneyTimer=setTimeout(function(){moneyTimer=null;flushMoney();},20000);
+}
+function money(d,src,detail,bal){if(d)pushMoney(d,src,detail,bal,src==='Run earnings');}
+function moneySnapshot(bal){pushMoney(0,'Session start','',bal,false);}
+function flushMoney(){
+  if(moneySending)return Promise.resolve();
+  var a=mRead();
+  if(!a.length)return Promise.resolve();
+  return load().then(function(){
+    if(!online()||!loggedIn())return;
+    moneySending=true;
+    var batch=a.slice(0,50);sendingLen=batch.length;
+    return call({action:'ledger',name:getName(),token:read(TOKEN_KEY),
+      rows:batch.map(function(r){return {t:r.t,d:r.d,b:r.b,s:r.s,x:r.x};})})
+      .then(function(j){
+        moneySending=false;
+        if(j&&j.ok){ /* drop what was sent, keep anything added meanwhile */
+          var cur=mRead();mWrite(cur.slice(batch.length));
+          if(cur.length>batch.length)setTimeout(flushMoney,500);
+        }
+      });
+  }).catch(function(){moneySending=false;});
+}
+if(typeof document!=='undefined'&&document.addEventListener){
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')flushMoney();});
+}
 
 /* ---- optimistic board: show the player's own score on the board straight away ---- */
 function optimistic(r){
@@ -308,7 +350,7 @@ function render(container,result,boardId){
 }
 
 window.SauceLB={load:load,isOnline:online,fetchBoard:fetchBoard,cached:cached,prefetch:fetchAll,invalidate:invalidate,
-  submit:submit,stage:stage,beginRun:beginRun,optimistic:optimistic,rollback:rollback,flush:flush,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
+  submit:submit,stage:stage,beginRun:beginRun,optimistic:optimistic,rollback:rollback,flush:flush,money:money,moneySnapshot:moneySnapshot,flushMoney:flushMoney,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
   skipped:skipped,setSkipped:setSkipped,boards:function(){return cfg.boards;}};
 load();
 })();
