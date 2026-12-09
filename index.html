@@ -137,14 +137,14 @@ canvas{
   overflow:hidden; /* short menus stay fixed — no accidental scroll */
 }
 /* Screens that can outgrow the viewport: allow scroll, but hide the scrollbar chrome */
-#menu,#shop,#tenderShop,#bowlShop,#driveShop,#ach,#boost,#how,#gambling,#settings,#faces,#devConsole,#over,#level2{
+#menu,#shop,#tenderShop,#bowlShop,#driveShop,#ach,#boost,#how,#gambling,#settings,#faces,#over,#level2{
   overflow-y:auto;
   -webkit-overflow-scrolling:touch;
   scrollbar-width:none;
 }
 #menu::-webkit-scrollbar,#shop::-webkit-scrollbar,#tenderShop::-webkit-scrollbar,#bowlShop::-webkit-scrollbar,#driveShop::-webkit-scrollbar,
 #ach::-webkit-scrollbar,#boost::-webkit-scrollbar,#how::-webkit-scrollbar,#gambling::-webkit-scrollbar,
-#settings::-webkit-scrollbar,#faces::-webkit-scrollbar,#devConsole::-webkit-scrollbar,#over::-webkit-scrollbar,#level2::-webkit-scrollbar{
+#settings::-webkit-scrollbar,#faces::-webkit-scrollbar,#over::-webkit-scrollbar,#level2::-webkit-scrollbar{
   display:none;
   width:0;height:0;
 }
@@ -446,15 +446,13 @@ html.sauce-fs main,html.sauce-fs .stage{width:100%;height:100%;min-height:0}
 #settings .ghost{font-size:12px;padding:4px 10px}
 #settings .kicker,#gambling .kicker{font-size:11px}
 #settings .btn,#gambling .btn,#caseOpen .btn{font-size:16px;padding:9px 22px;box-shadow:0 4px 0 var(--tomato-deep)}
-#settings .overlay-back,#faces .overlay-back,#gambling .overlay-back,#caseOpen .overlay-back,#devConsole .overlay-back,
+#settings .overlay-back,#faces .overlay-back,#gambling .overlay-back,#caseOpen .overlay-back,
 #board .overlay-back,#shop .overlay-back,#tenderShop .overlay-back,#bowlShop .overlay-back,#driveShop .overlay-back,
 #ach .overlay-back,#boost .overlay-back,#how .overlay-back{
   width:42px;height:42px;min-width:42px;max-width:42px;min-height:42px;max-height:42px;
   padding:0 !important;font-size:0 !important;
 }
 .dev-hot{position:absolute;left:0;top:0;width:52px;height:52px;padding:0;margin:0;border:0;background:transparent;opacity:0;z-index:6;cursor:default;-webkit-tap-highlight-color:transparent}
-#devConsole{gap:8px;padding:16px 14px}
-#devConsole h1{margin:0}
 .btn.danger{background:#B3261E;color:#fff;box-shadow:0 5px 0 #6E1410;margin-top:10px}
 .dev-more{width:100%;max-width:340px;margin-top:6px;color:var(--paper)}
 .dev-more summary{cursor:pointer;font-weight:800;padding:6px 0}
@@ -719,22 +717,6 @@ html.sauce-fs main,html.sauce-fs .stage{width:100%;height:100%;min-height:0}
       </div>
     </section>
 
-    <section class="overlay" id="devConsole" hidden>
-      <button class="btn secondary overlay-back" id="closeDev" type="button" aria-label="Close console" title="Close"></button>
-      <p class="kicker">Dev mode · every skin is free</p>
-      <h1>Dev menu</h1>
-      <div class="dev-rows" id="devRows"></div>
-      <div class="menu-actions">
-        <button class="btn secondary" type="button" data-proxy="openShop">Boss rings</button>
-        <button class="btn secondary" type="button" data-proxy="openTenderShop">Tender skins</button>
-        <button class="btn secondary" type="button" data-proxy="openBowlShop">Bowl skins</button>
-        <button class="btn secondary" type="button" data-proxy="openDrive">Drive thru skins</button>
-      </div>
-      <details class="dev-more"><summary>More dev options</summary><div class="dev-rows" id="devMore"></div></details>
-      <button class="btn secondary" type="button" id="devAutoReset">Auto-reset on new version: ON</button>
-      <button class="btn danger" type="button" id="devReset">Reset all progress</button>
-    </section>
-
     <section class="overlay" id="board" hidden>
       <button class="btn secondary overlay-back" id="closeBoard" type="button" aria-label="Back to menu" title="Back to menu"></button>
       <p class="kicker">Top players online</p>
@@ -873,7 +855,7 @@ var GAME_VERSION='2026.12.08-2';
 var SAVE_WAS_RESET=false;
 (function versionReset(){
   try{
-    var KEEP={'sauceboss-muted':1,'sauceboss-music':1,'sauceboss-version':1,'sauceboss-autoreset':1,'sauceboss-lbname':1,'sauceboss-lbtoken':1,'sauceboss-lbskip':1,'sauceboss-lbqueue':1};
+    var KEEP={'sauceboss-muted':1,'sauceboss-music':1,'sauceboss-version':1,'sauceboss-autoreset':1,'sauceboss-lbname':1,'sauceboss-lbtoken':1,'sauceboss-lbskip':1,'sauceboss-lbqueue':1,'sauceboss-lbmoney':1};
     var last=localStorage.getItem('sauceboss-version');
     var auto=localStorage.getItem('sauceboss-autoreset')!=='off';
     if(last!==GAME_VERSION&&auto){
@@ -1304,6 +1286,8 @@ function saveBest(v){try{localStorage.setItem(bestKey(),String(v));}catch(e){}}
 
 function loadCash(){try{return Math.max(0,parseInt(localStorage.getItem('sauceboss-cash2'),10)||0);}catch(e){return 0;}}
 function saveCash(){try{localStorage.setItem('sauceboss-cash2',String(cash));}catch(e){}}
+/* every cash change is reported to the player's Money tab in the Google Sheet (see leaderboard.js) */
+function moneyLog(delta,source,detail){try{if(window.SauceLB)window.SauceLB.money(delta,source,detail,cash);}catch(e){}}
 function loadCosmetics(){try{return JSON.parse(localStorage.getItem('sauceboss-cosmetics2')||'{}');}catch(e){return {};}}
 var cash=loadCash();
 var devMode=false; /* true while the dev menu is open: every skin is free and unlocked */
@@ -1506,7 +1490,7 @@ function renderDriveShop(){
       if(devMode)ownedDrive[item.id]=true;
       if(!owned){
         if(cash<item.price)return;
-        cash-=item.price;ownedDrive[item.id]=true;saveCash();
+        cash-=item.price;ownedDrive[item.id]=true;saveCash();moneyLog(-item.price,'Bought drive thru skin',item.name);
       }
       equippedDrive=item.id;ownedDrive.equipped=item.id;
       saveDrive();renderDriveShop();updateWallet();
@@ -1781,7 +1765,7 @@ function renderShop(){
         if(!owned)return;
       }else if(!owned){
         if(cash<item.price)return;
-        cash-=item.price;ownedCosmetics[item.id]=true;saveCash();
+        cash-=item.price;ownedCosmetics[item.id]=true;saveCash();moneyLog(-item.price,'Bought boss ring',item.name);
       }
       equippedCosmetic=item.id;ownedCosmetics.equipped=item.id;
       try{localStorage.setItem('sauceboss-cosmetics2',JSON.stringify(ownedCosmetics));}catch(e){}
@@ -1797,6 +1781,7 @@ function earnCash(points){
   cash+=earned;runCash+=earned;
   stat('cashEver',earned);statMax('bestRunCash',runCash);persist();
   saveCash();updateWallet();
+  moneyLog(earned,'Run earnings',mode+' · level '+level);
   return earned;
 }
 function renderTenderShop(){
@@ -1838,7 +1823,7 @@ function renderTenderShop(){
       if(devMode)ownedTenders[item.id]=true;
       if(!owned){
         if(cash<item.price)return;
-        cash-=item.price;ownedTenders[item.id]=true;saveCash();
+        cash-=item.price;ownedTenders[item.id]=true;saveCash();moneyLog(-item.price,'Bought tender skin',item.name);
       }
       equippedTender=item.id;ownedTenders.equipped=item.id;
       saveTenders();
@@ -1900,7 +1885,7 @@ function renderBowlShop(){
       if(devMode)ownedBowls[item.id]=true;
       if(!owned){
         if(cash<item.price)return;
-        cash-=item.price;ownedBowls[item.id]=true;saveCash();
+        cash-=item.price;ownedBowls[item.id]=true;saveCash();moneyLog(-item.price,'Bought bowl skin',item.name);
       }
       equippedBowl=item.id;ownedBowls.equipped=item.id;
       saveBowls();
@@ -3411,8 +3396,7 @@ document.getElementById('closeHow').addEventListener('click',function(){showOnly
 document.getElementById('startL2').addEventListener('click',startLevel2);
 var MODE_TXT={normal:'Beat 5 levels to win. Lose all your tenders and the run is over. On PC, new sauces join the counter after each clear.',infinite:'No finish line. Speed keeps climbing and every level wins a tender back.'};
 function showOnly(id){
-  if(id==='menu'&&devMode)id='devConsole'; /* back buttons return to the dev menu */
-  ['menu','shop','tenderShop','bowlShop','driveShop','how','ach','boost','level2','over','settings','faces','gambling','caseOpen','devConsole','board'].forEach(function(n){
+  ['menu','shop','tenderShop','bowlShop','driveShop','how','ach','boost','level2','over','settings','faces','gambling','caseOpen','board'].forEach(function(n){
     var el=document.getElementById(n);
     if(!el)return;
     el.hidden=(n!==id);
@@ -3942,7 +3926,7 @@ document.getElementById('closeFaces').addEventListener('click',function(){showOn
         if(already){
           var refund = Math.round((CASE_DEFS[pendingCase] ? CASE_DEFS[pendingCase].price : 200) * 0.5);
           if(pendingCase === 'xmas') refund = 1500; /* Christmas Case duplicates pay $1,500 */
-          cash += refund; saveCash(); updateWallet();
+          cash += refund; saveCash(); updateWallet(); moneyLog(refund,'Case refund','duplicate prize');
           msg = 'Already own that — ' + money(refund) + ' consolation.';
         } else if(itemId === 'grinch'){
           ownedCosmetics.grinch = true;
@@ -3985,7 +3969,7 @@ document.getElementById('closeFaces').addEventListener('click',function(){showOn
       } else if(!prize){
         // already own everything — refund half price as consolation
         var refund2 = Math.round((CASE_DEFS[pendingCase] ? CASE_DEFS[pendingCase].price : 200) * 0.5);
-        cash += refund2; saveCash(); updateWallet();
+        cash += refund2; saveCash(); updateWallet(); moneyLog(refund2,'Case refund','owns every prize');
         msg = 'You already own every mystery prize — ' + money(refund2) + ' consolation.';
       } else if(prize === 'grinch'){
         ownedCosmetics.grinch = true;
@@ -4002,7 +3986,7 @@ document.getElementById('closeFaces').addEventListener('click',function(){showOn
       }
     } else if(loot.type === 'cash'){
       var amt = loot.min + Math.floor(Math.random() * (loot.max - loot.min + 1));
-      cash += amt; saveCash(); updateWallet();
+      cash += amt; saveCash(); updateWallet(); moneyLog(amt,'Case prize','cash found');
       msg = 'You found ' + money(amt) + '!';
     } else if(loot.type === 'gems'){
       var g = loot.min + Math.floor(Math.random() * (loot.max - loot.min + 1));
@@ -4029,7 +4013,7 @@ document.getElementById('closeFaces').addEventListener('click',function(){showOn
       var rGems = 4 + Math.floor(Math.random() * 6);
       cash += rCash;
       SAVE.gems = (SAVE.gems || 0) + rGems;
-      saveCash();
+      saveCash();moneyLog(rCash,'Case rare drop','cash + gems');
       try{ persist(); }catch(e){}
       updateWallet();
       msg = 'Rare drop! ' + money(rCash) + ' + ' + rGems + ' gems. (More exclusives coming soon)';
@@ -4053,6 +4037,7 @@ document.getElementById('closeFaces').addEventListener('click',function(){showOn
     }
     cash -= def.price;
     saveCash();
+    moneyLog(-def.price,'Bought case',def.name);
     updateWallet();
     if(res) res.textContent = 'Opening ' + def.name + '...';
     var loot = pickLoot(def);
@@ -4084,109 +4069,6 @@ document.getElementById('closeFaces').addEventListener('click',function(){showOn
 
 })();
 
-/* ---------- Secret dev menu: press Ctrl four times ---------- */
-(function(){
-  var root=document.getElementById('devRows'),rootMore=document.getElementById('devMore');
-  if(!root)return;
-  var taps=[],rows=[];
-  function lvlToXp(n){var x=0;for(var l=1;l<n;l++)x+=xpNeed(l);return x;}
-  /* Add new controls here. type 'range' gets a slider + number box, type 'toggle' a checkbox. */
-  var ROWS=[
-    {label:'Cash',type:'range',min:0,max:100000,step:25,get:function(){return cash;},set:function(v){cash=v;saveCash();}},
-    {label:'Gems',type:'range',min:0,max:1000,step:1,get:function(){return SAVE.gems;},set:function(v){SAVE.gems=v;persist();}},
-    {label:'Level',type:'range',min:1,max:50,step:1,get:function(){return plv().l;},set:function(v){SAVE.xp=lvlToXp(v);persist();}},
-    {label:'Start level',extra:true,type:'range',min:1,max:5,step:1,get:function(){return devStartLevel;},set:function(v){devStartLevel=v;}},
-    {label:'Christmas theme',extra:true,type:'toggle',get:function(){return !!XMAS;},set:function(v){xmasForce=!!v;setXmasTheme(v);}},
-    {label:'Christmas tree',extra:true,type:'toggle',get:function(){return !!ownedBowls.tree;},set:function(v){ownedBowls.tree=!!v;saveBowls();}},
-  ];
-  ROWS.forEach(function(r){
-    var row=document.createElement('div');row.className='dev-row';
-    var lab=document.createElement('label');lab.textContent=r.label;
-    var id='dev_'+r.label.replace(/\W/g,'');lab.htmlFor=id+'_n';
-    row.appendChild(lab);
-    if(r.type==='toggle'){
-      var cb=document.createElement('input');cb.type='checkbox';cb.id=id+'_n';
-      cb.addEventListener('change',function(){r.set(cb.checked);updateWallet();});
-      row.appendChild(cb);rows.push(function(){cb.checked=r.get();});
-    }else{
-      var num=document.createElement('input');num.type='number';num.id=id+'_n';num.min=r.min;num.max=r.max;num.step=r.step;
-      var sl=document.createElement('input');sl.type='range';sl.min=r.min;sl.max=r.max;sl.step=r.step;sl.setAttribute('aria-label',r.label);
-      function apply(v){
-        v=Math.round(+v);if(isNaN(v))return;
-        v=Math.max(r.min,Math.min(r.max,v));
-        r.set(v);num.value=v;sl.value=v;updateWallet();
-      }
-      sl.addEventListener('input',function(){apply(sl.value);});
-      num.addEventListener('change',function(){apply(num.value);});
-      row.appendChild(num);row.appendChild(sl);
-      rows.push(function(){var v=r.get();num.value=v;sl.value=Math.min(v,r.max);});
-    }
-    (r.extra&&rootMore?rootMore:root).appendChild(row);
-  });
-  /* The copied menu buttons press the real menu buttons, so everything behaves the same */
-  function syncDevModes(){
-    ['modeNormal','modeInf'].forEach(function(id){
-      var d=document.querySelector('[data-proxy="'+id+'"]'),o=document.getElementById(id);
-      if(d&&o)d.setAttribute('aria-pressed',o.getAttribute('aria-pressed'));
-    });
-    var dd=document.getElementById('devModeDesc'),od=document.getElementById('modeDesc');
-    if(dd&&od)dd.textContent=od.textContent;
-  }
-  document.querySelectorAll('#devConsole [data-proxy]').forEach(function(b){
-    b.addEventListener('click',function(){
-      var o=document.getElementById(b.getAttribute('data-proxy'));
-      if(o)o.click();
-      syncDevModes();
-    });
-  });
-  function refreshRows(){rows.forEach(function(f){f();});syncDevModes();}
-  window.addEventListener('keydown',function(e){
-    if(e.key!=='Control'&&e.code!=='ControlLeft'&&e.code!=='ControlRight')return;
-    // only count pure Ctrl presses (ignore Ctrl+other key combos)
-    if(e.ctrlKey&&(e.altKey||e.shiftKey||e.metaKey))return;
-    var now=Date.now();
-    taps=taps.filter(function(t){return now-t<1500;});
-    taps.push(now);
-    if(taps.length>=4){
-      taps=[];
-      devMode=true;
-      refreshRows();
-      showOnly('devConsole');
-    }
-  });
-  (function(){
-  /* Wipes every saved thing (cash, gems, XP, skins, boosts, stats, best scores...) and restarts the game. Needs two taps. */
-  var btn=document.getElementById('devReset'),armed=0,timer=null;
-  if(!btn)return;
-  btn.addEventListener('click',function(){
-    if(!armed){
-      armed=1;btn.textContent='Tap again to erase EVERYTHING';
-      timer=setTimeout(function(){armed=0;btn.textContent='Reset all progress';},4000);
-      return;
-    }
-    clearTimeout(timer);
-    try{
-      var del=[];
-      for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('sauceboss-')===0&&k!=='sauceboss-muted'&&k!=='sauceboss-autoreset'&&k!=='sauceboss-lbname'&&k!=='sauceboss-lbtoken'&&k!=='sauceboss-lbskip'&&k!=='sauceboss-lbqueue')del.push(k);}
-      del.forEach(function(k){localStorage.removeItem(k);});
-    }catch(e){}
-    location.reload();
-  });
-})();
-(function(){
-  /* Dev menu: switch the reset-on-new-version behaviour on/off for this browser */
-  var b=document.getElementById('devAutoReset');
-  if(!b)return;
-  function on(){try{return localStorage.getItem('sauceboss-autoreset')!=='off';}catch(e){return true;}}
-  function paint(){b.textContent='Auto-reset on new version: '+(on()?'ON':'OFF')+'  (v'+GAME_VERSION+')';}
-  b.addEventListener('click',function(){
-    try{localStorage.setItem('sauceboss-autoreset',on()?'off':'on');}catch(e){}
-    paint();
-  });
-  paint();
-})();
-document.getElementById('closeDev').addEventListener('click',function(){devMode=false;showOnly('menu');updateWallet();});
-})();
 
 var boardMode='dips';
 function renderBoard(){
@@ -4269,7 +4151,7 @@ function lbAuthGo(action){
   c.disabled=l.disabled=true;msg.textContent='Working…';
   window.SauceLB.auth(action,document.getElementById('lbAuthName').value,document.getElementById('lbAuthPass').value).then(function(r){
     c.disabled=l.disabled=false;
-    if(r.ok){document.getElementById('lbAuthPass').value='';lbCloseAuth(true);if(!document.getElementById('board').hidden)lbLoadBoard();}
+    if(r.ok){document.getElementById('lbAuthPass').value='';window.SauceLB.moneySnapshot(cash);lbCloseAuth(true);if(!document.getElementById('board').hidden)lbLoadBoard();}
     else msg.textContent=r.reason;
   });
 }
@@ -4284,6 +4166,7 @@ function lbPrepPost(win){
   var box=document.getElementById('lbPost');if(!box)return;
   lbLastRun={mode:mode,score:score,dips:runDips,cash:runCash,level:level};
   lbPosted=false;
+  lbFlushMoney(); /* send this run's money log now */
   var show=lbReady()&&window.SauceLB.isOnline()&&score>0;
   box.hidden=!show;if(!show)return;
   document.getElementById('lbStatus').textContent='';
@@ -4291,6 +4174,7 @@ function lbPrepPost(win){
   lbSyncAccount();
   if(window.SauceLB.loggedIn())lbDoPost(); /* signed in: post automatically as soon as you lose */
 }
+function lbFlushMoney(){if(lbReady())window.SauceLB.flushMoney();}
 function lbDoPost(){
   var L=window.SauceLB,btn=document.getElementById('lbSubmit'),st=document.getElementById('lbStatus');
   /* optimistic: show it as posted right away, the request finishes in the background */
@@ -4329,6 +4213,7 @@ document.getElementById('openBoard').addEventListener('click',function(){
 if(lbReady()){
   window.SauceLB.load().then(function(){
     lbSyncAccount();
+    if(window.SauceLB.loggedIn())window.SauceLB.moneySnapshot(cash);
     if(window.SauceLB.isOnline()&&!window.SauceLB.loggedIn()&&!window.SauceLB.skipped())lbOpenAuth(null);
   });
 }
