@@ -855,7 +855,7 @@ var GAME_VERSION='2026.12.08-2';
 var SAVE_WAS_RESET=false;
 (function versionReset(){
   try{
-    var KEEP={'sauceboss-muted':1,'sauceboss-music':1,'sauceboss-version':1,'sauceboss-autoreset':1,'sauceboss-lbname':1,'sauceboss-lbtoken':1,'sauceboss-lbskip':1,'sauceboss-lbqueue':1,'sauceboss-lbmoney':1};
+    var KEEP={'sauceboss-muted':1,'sauceboss-music':1,'sauceboss-version':1,'sauceboss-autoreset':1,'sauceboss-lbname':1,'sauceboss-lbtoken':1,'sauceboss-lbskip':1,'sauceboss-lbqueue':1,'sauceboss-lbmoney':1,'sauceboss-lbgrants':1};
     var last=localStorage.getItem('sauceboss-version');
     var auto=localStorage.getItem('sauceboss-autoreset')!=='off';
     if(last!==GAME_VERSION&&auto){
@@ -4151,7 +4151,7 @@ function lbAuthGo(action){
   c.disabled=l.disabled=true;msg.textContent='Working…';
   window.SauceLB.auth(action,document.getElementById('lbAuthName').value,document.getElementById('lbAuthPass').value).then(function(r){
     c.disabled=l.disabled=false;
-    if(r.ok){document.getElementById('lbAuthPass').value='';window.SauceLB.moneySnapshot(cash);lbCloseAuth(true);if(!document.getElementById('board').hidden)lbLoadBoard();}
+    if(r.ok){document.getElementById('lbAuthPass').value='';window.SauceLB.moneySnapshot(cash);window.SauceLB.checkGrants();lbCloseAuth(true);if(!document.getElementById('board').hidden)lbLoadBoard();}
     else msg.textContent=r.reason;
   });
 }
@@ -4167,6 +4167,7 @@ function lbPrepPost(win){
   lbLastRun={mode:mode,score:score,dips:runDips,cash:runCash,level:level};
   lbPosted=false;
   lbFlushMoney(); /* send this run's money log now */
+  if(lbReady())window.SauceLB.checkGrants();
   var show=lbReady()&&window.SauceLB.isOnline()&&score>0;
   box.hidden=!show;if(!show)return;
   document.getElementById('lbStatus').textContent='';
@@ -4175,6 +4176,54 @@ function lbPrepPost(win){
   if(window.SauceLB.loggedIn())lbDoPost(); /* signed in: post automatically as soon as you lose */
 }
 function lbFlushMoney(){if(lbReady())window.SauceLB.flushMoney();}
+
+/* ---------- gifts typed into the sheet's Admin tab: skins, money, gems ---------- */
+function skinCatalog(){
+  var out=[];
+  COSMETICS.forEach(function(c){if(c.id==='none')return;out.push({code:'ring:'+c.id,id:c.id,name:c.name,give:function(){
+    ownedCosmetics[c.id]=true;try{localStorage.setItem('sauceboss-cosmetics2',JSON.stringify(ownedCosmetics));}catch(e){}}});});
+  TENDER_COSMETICS.forEach(function(c){if(c.id==='classic')return;out.push({code:'tender:'+c.id,id:c.id,name:c.name,give:function(){
+    ownedTenders[c.id]=true;saveTenders();}});});
+  BOWL_COSMETICS.forEach(function(c){if(c.id==='classic')return;out.push({code:'bowl:'+c.id,id:c.id,name:c.name,give:function(){
+    ownedBowls[c.id]=true;saveBowls();}});});
+  out.push({code:'bowl:tree',id:'tree',name:'Christmas Tree',give:function(){ownedBowls.tree=true;saveBowls();}});
+  DRIVE_SKINS.forEach(function(c){if(c.id==='classic')return;out.push({code:'drive:'+c.id,id:c.id,name:c.name,give:function(){
+    ownedDrive[c.id]=true;saveDrive();}});});
+  return out;
+}
+function grantSkin(value){
+  var v=String(value||'').trim().toLowerCase(),cat=skinCatalog(),hit=[];
+  if(!v)return {ok:false,msg:'no skin given'};
+  if(v==='all'){cat.forEach(function(k){k.give();});updateWallet();toast('You received every skin!');return {ok:true,msg:'gave all '+cat.length+' skins'};}
+  hit=cat.filter(function(k){return k.code===v||k.name.toLowerCase()===v;});
+  if(!hit.length)hit=cat.filter(function(k){return k.id===v;}); /* bare id like "lava" works when it is unique */
+  if(!hit.length)return {ok:false,msg:'skin not found: '+v};
+  if(hit.length>1)return {ok:false,msg:'more than one skin is called '+v+', use '+hit.map(function(k){return k.code;}).join(' or ')};
+  hit[0].give();updateWallet();
+  toast('You received: '+hit[0].name+'!');
+  return {ok:true,msg:'gave '+hit[0].code};
+}
+function applyGrant(g){
+  var n=Number(String(g.value==null?'':g.value).trim());
+  if(g.action==='give skin')return grantSkin(g.value);
+  if(g.action==='set money'||g.action==='add money'){
+    if(!isFinite(n))return {ok:false,msg:'value must be a number'};
+    var before=cash;
+    cash=g.action==='set money'?Math.max(0,Math.round(n)):Math.max(0,cash+Math.round(n));
+    saveCash();updateWallet();
+    moneyLog(cash-before,'Admin: '+g.action,g.note||'');
+    return {ok:true,msg:'money '+before+' to '+cash};
+  }
+  if(g.action==='set gems'||g.action==='add gems'){
+    if(!isFinite(n))return {ok:false,msg:'value must be a number'};
+    var gb=SAVE.gems||0;
+    SAVE.gems=g.action==='set gems'?Math.max(0,Math.round(n)):Math.max(0,gb+Math.round(n));
+    persist();updateWallet();
+    return {ok:true,msg:'gems '+gb+' to '+SAVE.gems};
+  }
+  return {ok:false,msg:'unknown action'};
+}
+if(typeof window.SauceLB!=='undefined')window.SauceLB.onGrant(applyGrant);
 function lbDoPost(){
   var L=window.SauceLB,btn=document.getElementById('lbSubmit'),st=document.getElementById('lbStatus');
   /* optimistic: show it as posted right away, the request finishes in the background */
