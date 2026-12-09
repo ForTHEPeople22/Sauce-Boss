@@ -2097,6 +2097,7 @@ function saucesForStartLevel(lv){
 }
 function reset(){
   score=0;lives=startLives();level=devStartLevel;runDips=0;runCash=0;
+  lbBeginRun();if(lives===1)lbStage();
   activeSauceCount=saucesForStartLevel(level);
   bestAtStart=best;
   banner.t=0;
@@ -2395,6 +2396,7 @@ function fail(kind,x){
   if(!forgiven){
     if(shield>0){shield--;lives++;popup(W/2,470,'SPARE TENDER USED','#8CE8FF',20);}
     lives--;combo=0;
+    if(lives===1)lbStage(); /* last tender: get the leaderboard post ready, it is only sent after the loss */
     announce(kind==='soggy'?'Drowned in sauce. Lives remaining: '+Math.max(0,lives)+'.':kind==='time'?'Time ran out. Lives remaining: '+Math.max(0,lives)+'.':kind==='miss'?'Missed. Lives remaining: '+Math.max(0,lives)+'.':'Wrong sauce. Lives remaining: '+Math.max(0,lives)+'.');
     face.shake=0.45;face.flash=0.5;
     face.angerT=0;face.final=(lives<=0);
@@ -4271,6 +4273,13 @@ function lbAuthGo(action){
     else msg.textContent=r.reason;
   });
 }
+function lbBeginRun(){if(lbReady())window.SauceLB.beginRun();}
+function lbStage(){
+  if(!lbReady())return;
+  var L=window.SauceLB;
+  if(!L.isOnline()||!L.loggedIn())return;
+  L.stage({mode:mode,score:score,dips:runDips,cash:runCash,level:level});
+}
 function lbPrepPost(win){
   var box=document.getElementById('lbPost');if(!box)return;
   lbLastRun={mode:mode,score:score,dips:runDips,cash:runCash,level:level};
@@ -4280,6 +4289,7 @@ function lbPrepPost(win){
   document.getElementById('lbStatus').textContent='';
   document.getElementById('lbSubmit').disabled=false;
   lbSyncAccount();
+  if(window.SauceLB.loggedIn())lbDoPost(); /* signed in: post automatically as soon as you lose */
 }
 function lbDoPost(){
   var btn=document.getElementById('lbSubmit'),st=document.getElementById('lbStatus');
