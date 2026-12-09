@@ -873,7 +873,7 @@ var GAME_VERSION='2026.12.08-2';
 var SAVE_WAS_RESET=false;
 (function versionReset(){
   try{
-    var KEEP={'sauceboss-muted':1,'sauceboss-music':1,'sauceboss-version':1,'sauceboss-autoreset':1,'sauceboss-lbname':1,'sauceboss-lbtoken':1,'sauceboss-lbskip':1};
+    var KEEP={'sauceboss-muted':1,'sauceboss-music':1,'sauceboss-version':1,'sauceboss-autoreset':1,'sauceboss-lbname':1,'sauceboss-lbtoken':1,'sauceboss-lbskip':1,'sauceboss-lbqueue':1};
     var last=localStorage.getItem('sauceboss-version');
     var auto=localStorage.getItem('sauceboss-autoreset')!=='off';
     if(last!==GAME_VERSION&&auto){
@@ -4167,7 +4167,7 @@ document.getElementById('closeFaces').addEventListener('click',function(){showOn
     clearTimeout(timer);
     try{
       var del=[];
-      for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('sauceboss-')===0&&k!=='sauceboss-muted'&&k!=='sauceboss-autoreset'&&k!=='sauceboss-lbname'&&k!=='sauceboss-lbtoken'&&k!=='sauceboss-lbskip')del.push(k);}
+      for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('sauceboss-')===0&&k!=='sauceboss-muted'&&k!=='sauceboss-autoreset'&&k!=='sauceboss-lbname'&&k!=='sauceboss-lbtoken'&&k!=='sauceboss-lbskip'&&k!=='sauceboss-lbqueue')del.push(k);}
       del.forEach(function(k){localStorage.removeItem(k);});
     }catch(e){}
     location.reload();
@@ -4292,11 +4292,16 @@ function lbPrepPost(win){
   if(window.SauceLB.loggedIn())lbDoPost(); /* signed in: post automatically as soon as you lose */
 }
 function lbDoPost(){
-  var btn=document.getElementById('lbSubmit'),st=document.getElementById('lbStatus');
-  btn.disabled=true;st.textContent='Posting…';
-  window.SauceLB.submit(lbLastRun).then(function(r){
-    if(r.ok){lbPosted=true;btn.textContent='Posted';st.textContent='Score posted to the leaderboard.';}
-    else{
+  var L=window.SauceLB,btn=document.getElementById('lbSubmit'),st=document.getElementById('lbStatus');
+  /* optimistic: show it as posted right away, the request finishes in the background */
+  btn.disabled=true;btn.textContent='Posted ✓';st.textContent='Score posted to the leaderboard.';
+  L.optimistic(lbLastRun);
+  L.submit(lbLastRun).then(function(r){
+    if(r.ok){
+      lbPosted=true;
+      if(r.queued)st.textContent='Saved on this device. It will post automatically when the connection is back'+(r.code?' (error '+r.code+')':'')+'.';
+    }else{
+      L.rollback();
       btn.disabled=false;st.textContent=r.reason;lbSyncAccount();
       if(r.needLogin)lbOpenAuth(lbDoPost);
     }
