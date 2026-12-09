@@ -267,6 +267,7 @@ input{-webkit-user-select:text;user-select:text}
 .lb-post{display:flex;flex-direction:column;align-items:center;gap:8px;width:min(92vw,320px)}
 .lb-post input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:3px solid var(--ink);background:var(--paper);color:var(--ink);font:700 16px var(--font-body);text-align:center}
 .lb-post .btn{font-size:16px;padding:10px 22px}
+#lbWhoRow[hidden]{display:none}
 #acctRow[hidden]{display:none}
 #acctRow{flex-wrap:wrap}
 .acct-btns{display:flex;gap:8px;flex-wrap:wrap}
@@ -651,7 +652,7 @@ html.sauce-fs main,html.sauce-fs .stage{width:100%;height:100%;min-height:0}
       </div>
       <div class="settings-row" id="acctRow" hidden>
         <span id="acctWho">Account</span>
-        <div class="acct-btns"><button class="ghost" id="settingsSwitch" type="button">Switch account</button><button class="ghost" id="settingsLogout" type="button">Log out</button></div>
+        <div class="acct-btns"><button class="ghost" id="settingsSwitch" type="button">Switch account</button></div>
       </div>
       <p id="musicErr" class="music-credit" hidden></p>
       <p id="musicCredit" class="music-credit" hidden>Music: “Newspaper” by Mountaineer, from Uppbeat.</p>
@@ -739,7 +740,7 @@ html.sauce-fs main,html.sauce-fs .stage{width:100%;height:100%;min-height:0}
       <div class="modes lb-tabs" id="lbTabs" role="group" aria-label="Online leaderboard"></div>
       <div class="lb-list" id="lbList" aria-live="polite"></div>
       <p class="lb-src" id="lbSrc"></p>
-      <div class="lb-who"><span class="lb-src" id="lbWho"></span><button class="btn secondary" id="lbAcctBtn" type="button"></button></div>
+      <div class="lb-who" id="lbWhoRow"><button class="btn secondary" id="lbAcctBtn" type="button">Sign in</button></div>
       <p class="kicker">Saved on this device</p>
       <div class="modes" role="group" aria-label="Leaderboard stat">
         <button class="mode" id="boardDips" type="button" aria-pressed="true">Dips</button>
@@ -4154,17 +4155,13 @@ function lbLoadBoard(force){
 }
 function lbSyncAccount(){
   if(!lbReady())return;
-  var L=window.SauceLB,who=document.getElementById('lbWho'),ab=document.getElementById('lbAcctBtn');
-  if(who&&ab){
-    if(L.loggedIn()){who.textContent='Signed in as '+L.getName();ab.textContent='Log out';}
-    else{who.textContent='Not signed in';ab.textContent='Sign in';}
-  }
+  var L=window.SauceLB,wr=document.getElementById('lbWhoRow');
+  if(wr)wr.hidden=L.loggedIn()||!L.isOnline();
   var ar=document.getElementById('acctRow');
   if(ar){
     ar.hidden=!L.isOnline();
-    document.getElementById('acctWho').textContent=L.loggedIn()?'Signed in as '+L.getName():'Not signed in';
+    document.getElementById('acctWho').textContent=L.loggedIn()?L.getName():'Guest';
     document.getElementById('settingsSwitch').textContent=L.loggedIn()?'Switch account':'Sign in';
-    document.getElementById('settingsLogout').hidden=!L.loggedIn();
   }
   var sb=document.getElementById('lbSubmit');
   if(sb&&!lbPosted)sb.textContent=L.loggedIn()?'Post score as '+L.getName():'Sign in to post score';
@@ -4221,15 +4218,10 @@ document.getElementById('lbSubmit').addEventListener('click',function(){
   if(!window.SauceLB.loggedIn())lbOpenAuth(lbDoPost);else lbDoPost();
 });
 document.getElementById('settingsSwitch').addEventListener('click',function(){if(lbReady())lbOpenAuth(null);});
-document.getElementById('settingsLogout').addEventListener('click',function(){
-  if(!lbReady())return;
-  window.SauceLB.logout();window.SauceLB.setSkipped(false);lbSyncAccount();
-});
 document.getElementById('openSettings').addEventListener('click',function(){lbSyncAccount();});
 document.getElementById('lbAcctBtn').addEventListener('click',function(){
   if(!lbReady())return;
-  if(window.SauceLB.loggedIn()){window.SauceLB.logout();lbSyncAccount();lbLoadBoard();}
-  else lbOpenAuth(null);
+  if(!window.SauceLB.loggedIn())lbOpenAuth(null);
 });
 document.getElementById('openBoard').addEventListener('click',function(){
   if(!lbReady())return;
