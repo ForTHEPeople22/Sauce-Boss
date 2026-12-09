@@ -39,6 +39,7 @@ function load(){
     .catch(function(e){cfg=DEFAULTS;cfgErr='CFG-101';report('CFG-101',String(e&&e.message||e));})
     .then(function(){
       if(online())fetchAll().then(settle);else settle(); /* start loading every tab right away */
+      setTimeout(function(){flush();},2500); /* send any score that could not be posted last time */
     });
   return ready;
 }
@@ -174,7 +175,18 @@ function newId(){
   for(var i=0;i<20;i++)o+=a.charAt(Math.floor(Math.random()*a.length));
   return o;
 }
-function beginRun(){run={id:newId(),ticket:'',staged:false,p:null};}
+var lastWarm=0;
+/* Apps Script goes to sleep when idle and the first request after that is slow. A tiny GET at the start of a run wakes it up. */
+function warm(){
+  var now=Date.now();
+  if(now-lastWarm<60000)return;
+  lastWarm=now;
+  load().then(function(){
+    if(!online()||!loggedIn())return;
+    fetch(cfg.backend.url+(cfg.backend.url.indexOf('?')<0?'?':'&')+'ping=1&t='+now).catch(function(){});
+  });
+}
+function beginRun(){run={id:newId(),ticket:'',staged:false,p:null};warm();}
 beginRun();
 
 function stage(r){
@@ -185,6 +197,55 @@ function stage(r){
     return call({action:'stage',name:getName(),token:read(TOKEN_KEY),mode:r&&r.mode==='infinite'?'infinite':'normal'})
       .then(function(j){if(j&&j.ok&&j.ticket)run.ticket=j.ticket;}); /* any failure just means the normal slow path is used */
   }).catch(function(){});
+}
+
+/* ---- retry queue: a score that could not be sent is kept on this device and sent later ---- */
+var QKEY='sauceboss-lbqueue';
+function qRead(){try{return JSON.parse(read(QKEY)||'[]');}catch(e){return [];}}
+function qWrite(a){store(QKEY,a.length?JSON.stringify(a.slice(-5)):null);}
+function enqueue(entry){
+  var a=qRead().filter(function(x){return x.data.runId!==entry.data.runId;});
+  a.push(entry);qWrite(a);
+}
+var flushing=false;
+function flush(){
+  if(flushing||!online()||!loggedIn())return Promise.resolve();
+  flushing=true;
+  var me=getName();
+  function next(){
+    var a=qRead(),i;
+    for(i=0;i<a.length;i++)if(a[i].name===me)break;
+    if(i>=a.length){flushing=false;return Promise.resolve();}
+    var e=a[i];
+    return call(Object.assign({action:'submit',name:me,token:read(TOKEN_KEY)},e.data)).then(function(j){
+      if(j&&(j.reason==='net'||j.reason==='bad-reply'||j.reason==='auth')){flushing=false;return;} /* try again later */
+      var b=qRead().filter(function(x){return x.data.runId!==e.data.runId;});qWrite(b);
+      if(j&&j.ok)invalidate();
+      return next();
+    });
+  }
+  return next().catch(function(){flushing=false;});
+}
+window.addEventListener('online',function(){flush();});
+
+/* ---- optimistic board: show the player's own score on the board straight away ---- */
+function optimistic(r){
+  var name=getName();if(!name)return;
+  var mode=r.mode==='infinite'?'infinite':'normal';
+  var row={name:name,mode:mode,score:r.score|0,dips:r.dips|0,cash:r.cash|0,level:r.level|0,opt:true};
+  cfg.boards.forEach(function(b){
+    var c=cache[b.id];
+    if(!c||(b.mode&&b.mode!==mode)||!(row[b.sortBy]>0))return;
+    var rows=c.res.rows.slice();rows.push(row);
+    rows.sort(function(a,z){return (z[b.sortBy]||0)-(a[b.sortBy]||0);});
+    c.res={rows:rows.slice(0,cfg.limit),source:c.res.source};
+  });
+}
+function rollback(){
+  cfg.boards.forEach(function(b){
+    var c=cache[b.id];if(!c)return;
+    c.res={rows:c.res.rows.filter(function(r){return !r.opt;}),source:c.res.source};
+  });
 }
 
 function wait(ms){return new Promise(function(res){setTimeout(res,ms);});}
@@ -207,6 +268,11 @@ function submit(r){
     function finish(j){
       if(j&&j.ok){run.ticket='';invalidate();return {ok:true};}
       if(j&&j.reason==='auth'){logout();return {ok:false,reason:'Please sign in again.',needLogin:true};}
+      if(j&&(j.reason==='net'||j.reason==='bad-reply')){
+        var msg=explain(j,'SUB'); /* reports the error code */
+        enqueue({name:getName(),data:data});
+        return {ok:true,queued:true,code:j.reason==='net'?'SUB-101':'SUB-102',reason:msg};
+      }
       return {ok:false,reason:explain(j,'SUB')};
     }
     function slow(){
@@ -242,7 +308,7 @@ function render(container,result,boardId){
 }
 
 window.SauceLB={load:load,isOnline:online,fetchBoard:fetchBoard,cached:cached,prefetch:fetchAll,invalidate:invalidate,
-  submit:submit,stage:stage,beginRun:beginRun,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
+  submit:submit,stage:stage,beginRun:beginRun,optimistic:optimistic,rollback:rollback,flush:flush,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
   skipped:skipped,setSkipped:setSkipped,boards:function(){return cfg.boards;}};
 load();
 })();
