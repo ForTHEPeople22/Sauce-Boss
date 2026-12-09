@@ -8,6 +8,7 @@
      LB-102   scores reply not understood (old Code.gs deployed?)
      AUTH-101 / AUTH-102   sign-in server unreachable / unexpected reply
      SUB-101 / SUB-102 / SUB-103   posting a score: unreachable / unexpected reply / server refused
+     (posting uses a ticket staged at the last tender, then one fast 'commit' after the loss)
      MUS-201  music could not load from any source (reported by the game)
    Exposes window.SauceLB. No dependencies. */
 (function(){
@@ -55,7 +56,7 @@ function setSkipped(v){store(SKIP_KEY,v?'1':null);}
 /* POST JSON as text/plain so the browser skips the CORS preflight that Apps Script can't answer.
    Never rejects: resolves the parsed reply, or {ok:false,reason:'net'|'bad-reply',raw}. */
 function call(body){
-  return fetch(cfg.backend.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
+  return fetch(cfg.backend.url,{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
     .then(function(r){return r.text();})
     .then(function(t){try{return JSON.parse(t);}catch(e){return {ok:false,reason:'bad-reply',raw:String(t).slice(0,80)};}},
           function(err){return {ok:false,reason:'net',raw:String(err&&err.message||err)};});
@@ -161,23 +162,63 @@ function fetchBoard(id,force){
 /* Mark every cached board stale (after posting a score) but keep showing it until the refresh arrives. */
 function invalidate(){Object.keys(cache).forEach(function(k){cache[k].t=0;});}
 
-/* run = {mode,score,dips,cash,level}. Needs a signed-in account.
+/* ---- fast posting ----
+   beginRun()  at the start of every run
+   stage(run)  when the player is down to their last tender: logs in once on the server and gets a one-use ticket.
+               Nothing is written to the sheet yet.
+   submit(run) after the loss: sends the final score with the ticket (no Users lookup), falls back to the slow path.
+   A random runId makes retries safe, so the same run can never be saved twice. */
+var run={id:'',ticket:'',staged:false,p:null};
+function newId(){
+  var a='abcdefghijklmnopqrstuvwxyz0123456789',o='';
+  for(var i=0;i<20;i++)o+=a.charAt(Math.floor(Math.random()*a.length));
+  return o;
+}
+function beginRun(){run={id:newId(),ticket:'',staged:false,p:null};}
+beginRun();
+
+function stage(r){
+  if(run.staged)return;
+  run.staged=true;
+  run.p=load().then(function(){
+    if(!online()||!loggedIn())return;
+    return call({action:'stage',name:getName(),token:read(TOKEN_KEY),mode:r&&r.mode==='infinite'?'infinite':'normal'})
+      .then(function(j){if(j&&j.ok&&j.ticket)run.ticket=j.ticket;}); /* any failure just means the normal slow path is used */
+  }).catch(function(){});
+}
+
+function wait(ms){return new Promise(function(res){setTimeout(res,ms);});}
+
+/* r = {mode,score,dips,cash,level}. Needs a signed-in account.
    Resolves {ok:true} or {ok:false,reason,needLogin?}. */
-function submit(run){
+function submit(r){
   return load().then(function(){
     if(!online())return {ok:false,reason:'Online leaderboard is not set up yet.'};
     if(!loggedIn())return {ok:false,reason:'Sign in to post your score.',needLogin:true};
-    return call({
-      action:'submit',name:getName(),token:read(TOKEN_KEY),
-      mode:run.mode==='infinite'?'infinite':'normal',
-      score:Math.max(0,Math.floor(run.score||0)),
-      dips:Math.max(0,Math.floor(run.dips||0)),
-      cash:Math.max(0,Math.floor(run.cash||0)),
-      level:Math.max(1,Math.floor(run.level||1))
-    }).then(function(j){
-      if(j&&j.ok){invalidate();return {ok:true};}
+    if(!run.id)run.id=newId();
+    var data={
+      runId:run.id,
+      mode:r.mode==='infinite'?'infinite':'normal',
+      score:Math.max(0,Math.floor(r.score||0)),
+      dips:Math.max(0,Math.floor(r.dips||0)),
+      cash:Math.max(0,Math.floor(r.cash||0)),
+      level:Math.max(1,Math.floor(r.level||1))
+    };
+    function finish(j){
+      if(j&&j.ok){run.ticket='';invalidate();return {ok:true};}
       if(j&&j.reason==='auth'){logout();return {ok:false,reason:'Please sign in again.',needLogin:true};}
       return {ok:false,reason:explain(j,'SUB')};
+    }
+    function slow(){
+      return call(Object.assign({action:'submit',name:getName(),token:read(TOKEN_KEY)},data)).then(finish);
+    }
+    /* if staging is still in flight, give it a moment, then use whatever we have */
+    return Promise.race([run.p||Promise.resolve(),wait(2500)]).then(function(){
+      if(!run.ticket)return slow();
+      return call(Object.assign({action:'commit',ticket:run.ticket,name:getName()},data)).then(function(j){
+        if(j&&j.reason==='ticket'){run.ticket='';return slow();} /* expired or already used: same runId, so no duplicate */
+        return finish(j);
+      });
     });
   });
 }
@@ -201,7 +242,7 @@ function render(container,result,boardId){
 }
 
 window.SauceLB={load:load,isOnline:online,fetchBoard:fetchBoard,cached:cached,prefetch:fetchAll,invalidate:invalidate,
-  submit:submit,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
+  submit:submit,stage:stage,beginRun:beginRun,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
   skipped:skipped,setSkipped:setSkipped,boards:function(){return cfg.boards;}};
 load();
 })();
