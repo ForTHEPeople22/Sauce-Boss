@@ -40,6 +40,8 @@ function load(){
     .then(function(){
       if(online())fetchAll().then(settle);else settle(); /* start loading every tab right away */
       setTimeout(function(){flush();flushMoney();},2500); /* send anything that could not be sent last time */
+      setTimeout(checkGrants,3000); /* gifts from the sheet's Admin tab */
+      startGrantPolling();
     });
   return ready;
 }
@@ -270,6 +272,48 @@ if(typeof document!=='undefined'&&document.addEventListener){
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')flushMoney();});
 }
 
+/* ---- admin gifts: skins, money and gems typed into the sheet's Admin tab ----
+   The game registers a handler with onGrant(fn). checkGrants() asks the server for this player's pending rows,
+   hands each one to the handler, remembers the ids it applied (so a lost reply can never apply one twice),
+   and tells the server whether each one worked. */
+var GKEY='sauceboss-lbgrants',checking=false,grantHandler=null,lastCheck=0,grantTimer=null;
+function gRead(){try{return JSON.parse(read(GKEY)||'[]');}catch(e){return [];}}
+function gWrite(a){store(GKEY,a.length?JSON.stringify(a.slice(-100)):null);}
+function onGrant(fn){grantHandler=fn;}
+function checkGrants(){
+  if(checking||!grantHandler)return Promise.resolve();
+  lastCheck=Date.now();
+  return load().then(function(){
+    if(!online()||!loggedIn())return;
+    checking=true;
+    return call({action:'grants',name:getName(),token:read(TOKEN_KEY)}).then(function(j){
+      if(!j||!j.ok||!j.grants||!j.grants.length){checking=false;return;}
+      var done=gRead(),results=[];
+      j.grants.forEach(function(g){
+        if(done.indexOf(g.id)>=0){results.push({id:g.id,ok:true,msg:'already applied'});return;}
+        var r;
+        try{r=grantHandler(g)||{ok:false,msg:'no result'};}catch(e){r={ok:false,msg:'game error'};}
+        if(r.ok)done.push(g.id);
+        results.push({id:g.id,ok:!!r.ok,msg:String(r.msg||'').slice(0,80)});
+      });
+      gWrite(done);
+      return call({action:'ack',name:getName(),token:read(TOKEN_KEY),results:results}).then(function(){checking=false;});
+    });
+  }).catch(function(){checking=false;});
+}
+function startGrantPolling(){
+  if(grantTimer)return;
+  grantTimer=setInterval(function(){
+    if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
+    checkGrants();
+  },120000);
+  if(typeof document!=='undefined'&&document.addEventListener){
+    document.addEventListener('visibilitychange',function(){
+      if(document.visibilityState==='visible'&&Date.now()-lastCheck>30000)checkGrants();
+    });
+  }
+}
+
 /* ---- optimistic board: show the player's own score on the board straight away ---- */
 function optimistic(r){
   var name=getName();if(!name)return;
@@ -350,7 +394,7 @@ function render(container,result,boardId){
 }
 
 window.SauceLB={load:load,isOnline:online,fetchBoard:fetchBoard,cached:cached,prefetch:fetchAll,invalidate:invalidate,
-  submit:submit,stage:stage,beginRun:beginRun,optimistic:optimistic,rollback:rollback,flush:flush,money:money,moneySnapshot:moneySnapshot,flushMoney:flushMoney,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
+  submit:submit,stage:stage,beginRun:beginRun,optimistic:optimistic,rollback:rollback,flush:flush,money:money,moneySnapshot:moneySnapshot,flushMoney:flushMoney,onGrant:onGrant,checkGrants:checkGrants,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
   skipped:skipped,setSkipped:setSkipped,boards:function(){return cfg.boards;}};
 load();
 })();
