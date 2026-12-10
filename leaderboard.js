@@ -39,6 +39,7 @@ function load(){
     .catch(function(e){cfg=DEFAULTS;cfgErr='CFG-101';report('CFG-101',String(e&&e.message||e));})
     .then(function(){
       if(online())fetchAll().then(settle);else settle(); /* start loading every tab right away */
+      if(online())getIp(); /* look up the IP early so it is ready for signing in */
       setTimeout(function(){flush();flushMoney();},2500); /* send anything that could not be sent last time */
       setTimeout(checkGrants,3000); /* gifts from the sheet's Admin tab */
       startGrantPolling();
@@ -63,6 +64,16 @@ function call(body){
     .then(function(r){return r.text();})
     .then(function(t){try{return JSON.parse(t);}catch(e){return {ok:false,reason:'bad-reply',raw:String(t).slice(0,80)};}},
           function(err){return {ok:false,reason:'net',raw:String(err&&err.message||err)};});
+}
+
+/* ---- the player's public IP address (looked up once; the sheet's script can't see it itself) ---- */
+var myIp='',ipP=null;
+function getIp(){
+  if(ipP)return ipP;
+  var lookup=fetch('https://api.ipify.org?format=json').then(function(r){return r.json();})
+    .then(function(j){myIp=String((j&&j.ip)||'');return myIp;}).catch(function(){return '';});
+  ipP=Promise.race([lookup,wait(2500).then(function(){return myIp;})]); /* never hold up signing in */
+  return ipP;
 }
 
 /* ---- error reporting: shown to the player and logged to the sheet (max 8 per visit, no repeats) ---- */
@@ -94,7 +105,7 @@ function auth(action,name,password){
     name=String(name||'').replace(/\s+/g,' ').trim();
     if(!name)return {ok:false,reason:'Enter a username.'};
     if(!password)return {ok:false,reason:'Enter a password.'};
-    return call({action:action==='register'?'register':'login',name:name,password:password}).then(function(j){
+    return getIp().then(function(ip){return call({action:action==='register'?'register':'login',name:name,password:password,ip:ip});}).then(function(j){
       if(j&&j.ok&&j.token){store(NAME_KEY,j.name);store(TOKEN_KEY,j.token);setSkipped(false);return {ok:true,name:j.name};}
       return {ok:false,reason:explain(j,'AUTH')};
     });
@@ -286,7 +297,7 @@ function checkGrants(){
   return load().then(function(){
     if(!online()||!loggedIn())return;
     checking=true;
-    return call({action:'grants',name:getName(),token:read(TOKEN_KEY)}).then(function(j){
+    return call({action:'grants',name:getName(),token:read(TOKEN_KEY),ip:myIp}).then(function(j){
       if(!j||!j.ok||!j.grants||!j.grants.length){checking=false;return;}
       var done=gRead(),results=[];
       j.grants.forEach(function(g){
