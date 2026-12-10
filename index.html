@@ -4180,32 +4180,63 @@ function lbFlushMoney(){if(lbReady())window.SauceLB.flushMoney();}
 /* ---------- gifts typed into the sheet's Admin tab: skins, money, gems ---------- */
 function skinCatalog(){
   var out=[];
-  COSMETICS.forEach(function(c){if(c.id==='none')return;out.push({code:'ring:'+c.id,id:c.id,name:c.name,give:function(){
-    ownedCosmetics[c.id]=true;try{localStorage.setItem('sauceboss-cosmetics2',JSON.stringify(ownedCosmetics));}catch(e){}}});});
-  TENDER_COSMETICS.forEach(function(c){if(c.id==='classic')return;out.push({code:'tender:'+c.id,id:c.id,name:c.name,give:function(){
-    ownedTenders[c.id]=true;saveTenders();}});});
-  BOWL_COSMETICS.forEach(function(c){if(c.id==='classic')return;out.push({code:'bowl:'+c.id,id:c.id,name:c.name,give:function(){
-    ownedBowls[c.id]=true;saveBowls();}});});
-  out.push({code:'bowl:tree',id:'tree',name:'Christmas Tree',give:function(){ownedBowls.tree=true;saveBowls();}});
-  DRIVE_SKINS.forEach(function(c){if(c.id==='classic')return;out.push({code:'drive:'+c.id,id:c.id,name:c.name,give:function(){
-    ownedDrive[c.id]=true;saveDrive();}});});
+  function saveRings(){try{localStorage.setItem('sauceboss-cosmetics2',JSON.stringify(ownedCosmetics));}catch(e){}}
+  COSMETICS.forEach(function(c){if(c.id==='none')return;out.push({code:'ring:'+c.id,id:c.id,name:c.name,
+    has:function(){return !!ownedCosmetics[c.id];},
+    give:function(){ownedCosmetics[c.id]=true;saveRings();},
+    take:function(){delete ownedCosmetics[c.id];if(equippedCosmetic===c.id){equippedCosmetic='none';ownedCosmetics.equipped='none';}saveRings();}});});
+  TENDER_COSMETICS.forEach(function(c){if(c.id==='classic')return;out.push({code:'tender:'+c.id,id:c.id,name:c.name,
+    has:function(){return !!ownedTenders[c.id];},
+    give:function(){ownedTenders[c.id]=true;saveTenders();},
+    take:function(){delete ownedTenders[c.id];if(equippedTender===c.id){equippedTender='classic';ownedTenders.equipped='classic';}saveTenders();}});});
+  BOWL_COSMETICS.forEach(function(c){if(c.id==='classic')return;out.push({code:'bowl:'+c.id,id:c.id,name:c.name,
+    has:function(){return !!ownedBowls[c.id];},
+    give:function(){ownedBowls[c.id]=true;saveBowls();},
+    take:function(){delete ownedBowls[c.id];if(equippedBowl===c.id){equippedBowl='classic';ownedBowls.equipped='classic';}saveBowls();}});});
+  out.push({code:'bowl:tree',id:'tree',name:'Christmas Tree',
+    has:function(){return !!ownedBowls.tree;},
+    give:function(){ownedBowls.tree=true;saveBowls();},
+    take:function(){delete ownedBowls.tree;saveBowls();}});
+  DRIVE_SKINS.forEach(function(c){if(c.id==='classic')return;out.push({code:'drive:'+c.id,id:c.id,name:c.name,
+    has:function(){return !!ownedDrive[c.id];},
+    give:function(){ownedDrive[c.id]=true;saveDrive();},
+    take:function(){delete ownedDrive[c.id];if(equippedDrive===c.id){equippedDrive='classic';ownedDrive.equipped='classic';}saveDrive();}});});
   return out;
 }
-function grantSkin(value){
-  var v=String(value||'').trim().toLowerCase(),cat=skinCatalog(),hit=[];
-  if(!v)return {ok:false,msg:'no skin given'};
-  if(v==='all'){cat.forEach(function(k){k.give();});updateWallet();toast('You received every skin!');return {ok:true,msg:'gave all '+cat.length+' skins'};}
+/* finds one skin by code ("bowl:lava"), exact name, or a bare id when that is unique */
+function findSkin(value){
+  var v=String(value||'').trim().toLowerCase(),cat=skinCatalog(),hit;
+  if(!v)return {error:'no skin given'};
   hit=cat.filter(function(k){return k.code===v||k.name.toLowerCase()===v;});
-  if(!hit.length)hit=cat.filter(function(k){return k.id===v;}); /* bare id like "lava" works when it is unique */
-  if(!hit.length)return {ok:false,msg:'skin not found: '+v};
-  if(hit.length>1)return {ok:false,msg:'more than one skin is called '+v+', use '+hit.map(function(k){return k.code;}).join(' or ')};
-  hit[0].give();updateWallet();
-  toast('You received: '+hit[0].name+'!');
-  return {ok:true,msg:'gave '+hit[0].code};
+  if(!hit.length)hit=cat.filter(function(k){return k.id===v;});
+  if(!hit.length)return {error:'skin not found: '+v};
+  if(hit.length>1)return {error:'more than one skin is called '+v+', use '+hit.map(function(k){return k.code;}).join(' or ')};
+  return {skin:hit[0]};
+}
+function grantSkin(value){
+  var v=String(value||'').trim().toLowerCase();
+  if(v==='all'){var cat=skinCatalog();cat.forEach(function(k){k.give();});updateWallet();toast('You received every skin!');return {ok:true,msg:'gave all '+cat.length+' skins'};}
+  var f=findSkin(value);
+  if(f.error)return {ok:false,msg:f.error};
+  f.skin.give();updateWallet();
+  toast('You received: '+f.skin.name+'!');
+  return {ok:true,msg:'gave '+f.skin.code};
+}
+/* removing a skin also unequips it (back to the default), and it is not refunded */
+function removeSkin(value){
+  var v=String(value||'').trim().toLowerCase();
+  if(v==='all'){var cat=skinCatalog(),n=0;cat.forEach(function(k){if(k.has()){k.take();n++;}});updateWallet();toast('Your skins were removed.');return {ok:true,msg:'removed '+n+' skins'};}
+  var f=findSkin(value);
+  if(f.error)return {ok:false,msg:f.error};
+  if(!f.skin.has())return {ok:true,msg:'player did not own '+f.skin.code};
+  f.skin.take();updateWallet();
+  toast(f.skin.name+' was removed from your collection.');
+  return {ok:true,msg:'removed '+f.skin.code};
 }
 function applyGrant(g){
   var n=Number(String(g.value==null?'':g.value).trim());
   if(g.action==='give skin')return grantSkin(g.value);
+  if(g.action==='remove skin')return removeSkin(g.value);
   if(g.action==='set money'||g.action==='add money'){
     if(!isFinite(n))return {ok:false,msg:'value must be a number'};
     var before=cash;
