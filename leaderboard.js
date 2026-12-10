@@ -122,7 +122,7 @@ function fetchAll(){
         if(!j||!j.ok||!j.boards||typeof j.boards!=='object')throw {code:'LB-102',detail:'unexpected shape (old Code.gs?)'};
         var now=Date.now();
         Object.keys(j.boards).forEach(function(id){
-          if(Array.isArray(j.boards[id]))cache[id]={res:{rows:j.boards[id],source:'online'},t:now};
+          if(Array.isArray(j.boards[id]))cache[id]={res:{rows:j.boards[id],source:'online'},t:now,backup:null};
         });
         lastErr='';return true;
       })
@@ -314,23 +314,30 @@ function startGrantPolling(){
   }
 }
 
-/* ---- optimistic board: show the player's own score on the board straight away ---- */
+/* ---- optimistic board: show the player's own score on the board straight away ----
+   Each player has one row per board (their best), so a new score only appears if it beats their old one. */
 function optimistic(r){
   var name=getName();if(!name)return;
   var mode=r.mode==='infinite'?'infinite':'normal';
   var row={name:name,mode:mode,score:r.score|0,dips:r.dips|0,cash:r.cash|0,level:r.level|0,opt:true};
+  var low=name.toLowerCase();
   cfg.boards.forEach(function(b){
     var c=cache[b.id];
     if(!c||(b.mode&&b.mode!==mode)||!(row[b.sortBy]>0))return;
-    var rows=c.res.rows.slice();rows.push(row);
+    var old=null;
+    c.res.rows.forEach(function(x){if(String(x.name).toLowerCase()===low)old=x;});
+    if(old&&(old[b.sortBy]||0)>=row[b.sortBy])return; /* not a new best: nothing changes */
+    if(!c.backup)c.backup=c.res;
+    var rows=c.res.rows.filter(function(x){return String(x.name).toLowerCase()!==low;});
+    rows.push(row);
     rows.sort(function(a,z){return (z[b.sortBy]||0)-(a[b.sortBy]||0);});
     c.res={rows:rows.slice(0,cfg.limit),source:c.res.source};
   });
 }
 function rollback(){
   cfg.boards.forEach(function(b){
-    var c=cache[b.id];if(!c)return;
-    c.res={rows:c.res.rows.filter(function(r){return !r.opt;}),source:c.res.source};
+    var c=cache[b.id];
+    if(c&&c.backup){c.res=c.backup;c.backup=null;}
   });
 }
 
