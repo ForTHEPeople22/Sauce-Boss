@@ -4255,6 +4255,7 @@ function applyGrant(g){
   return {ok:false,msg:'unknown action'};
 }
 if(typeof window.SauceLB!=='undefined')window.SauceLB.onGrant(applyGrant);
+if(typeof window.SauceLB!=='undefined')window.SauceLB.onAuthLost(function(){lbSyncAccount();lbOpenAuth(null);});
 function lbDoPost(){
   var L=window.SauceLB,btn=document.getElementById('lbSubmit'),st=document.getElementById('lbStatus');
   /* optimistic: show it as posted right away, the request finishes in the background */
