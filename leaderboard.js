@@ -287,10 +287,11 @@ if(typeof document!=='undefined'&&document.addEventListener){
    The game registers a handler with onGrant(fn). checkGrants() asks the server for this player's pending rows,
    hands each one to the handler, remembers the ids it applied (so a lost reply can never apply one twice),
    and tells the server whether each one worked. */
-var GKEY='sauceboss-lbgrants',checking=false,grantHandler=null,lastCheck=0,grantTimer=null;
+var GKEY='sauceboss-lbgrants',checking=false,grantHandler=null,authLostHandler=null,lastCheck=0,grantTimer=null;
 function gRead(){try{return JSON.parse(read(GKEY)||'[]');}catch(e){return [];}}
 function gWrite(a){store(GKEY,a.length?JSON.stringify(a.slice(-100)):null);}
 function onGrant(fn){grantHandler=fn;}
+function onAuthLost(fn){authLostHandler=fn;}
 function checkGrants(){
   if(checking||!grantHandler)return Promise.resolve();
   lastCheck=Date.now();
@@ -298,6 +299,9 @@ function checkGrants(){
     if(!online()||!loggedIn())return;
     checking=true;
     return call({action:'grants',name:getName(),token:read(TOKEN_KEY),ip:myIp}).then(function(j){
+      if(j&&j.reason==='auth'){ /* the server no longer accepts this login (for example it was reset): sign out and ask again */
+        checking=false;logout();try{if(authLostHandler)authLostHandler();}catch(e){}return;
+      }
       if(!j||!j.ok||!j.grants||!j.grants.length){checking=false;return;}
       var done=gRead(),results=[];
       j.grants.forEach(function(g){
@@ -412,7 +416,7 @@ function render(container,result,boardId){
 }
 
 window.SauceLB={load:load,isOnline:online,fetchBoard:fetchBoard,cached:cached,prefetch:fetchAll,invalidate:invalidate,
-  submit:submit,stage:stage,beginRun:beginRun,optimistic:optimistic,rollback:rollback,flush:flush,money:money,moneySnapshot:moneySnapshot,flushMoney:flushMoney,onGrant:onGrant,checkGrants:checkGrants,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
+  submit:submit,stage:stage,beginRun:beginRun,optimistic:optimistic,rollback:rollback,flush:flush,money:money,moneySnapshot:moneySnapshot,flushMoney:flushMoney,onGrant:onGrant,onAuthLost:onAuthLost,checkGrants:checkGrants,render:render,report:report,auth:auth,logout:logout,loggedIn:loggedIn,getName:getName,
   skipped:skipped,setSkipped:setSkipped,boards:function(){return cfg.boards;}};
 load();
 })();
